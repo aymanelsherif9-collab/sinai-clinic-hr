@@ -78,31 +78,63 @@
     <main class="max-w-7xl mx-auto p-4 md:p-6">
 
         <!-- القسم 0: لوحة القيادة التنفيذية (Dashboard) -->
+        <!-- القسم 0: لوحة القيادة التنفيذية (Dashboard) -->
         <section id="section-dashboard" class="hidden no-print space-y-6">
             <div class="flex flex-wrap justify-between items-center gap-3">
                 <div>
                     <h2 class="text-2xl font-black text-teal-950">لوحة القيادة التنفيذية ومؤشرات الأداء</h2>
-                    <p class="text-xs text-gray-500 mt-0.5">ملخص حي للقوى العاملة، كتلة الأجور التعاقدية، السلف القائمة، وتنبيهات المسوغات</p>
+                    <p class="text-xs text-gray-500 mt-0.5">ملخص حي للقوى العاملة، الإجازات اليوم، الجزاءات، تفصيل السلف، وتنبيهات المسوغات</p>
                 </div>
                 <button onclick="loadDashboard()" class="bg-teal-700 text-white px-4 py-2 rounded-lg text-xs font-bold hover:bg-teal-800 transition">🔄 تحديث المؤشرات</button>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- البطاقات التنفيذية الـ 6 -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <!-- 1. إجمالي العاملين -->
                 <div class="bg-white p-5 rounded-2xl shadow-sm border-r-4 border-teal-600">
                     <div class="text-xs font-bold text-gray-500">إجمالي العاملين بالمنظومة</div>
                     <div class="text-3xl font-black text-teal-900 mt-1" id="kpi_total_emp">0</div>
                     <div class="text-[11px] text-gray-500 mt-2" id="kpi_emp_breakdown">دائم: 0 | مؤقت/زائر: 0</div>
                 </div>
+
+                <!-- 2. كتلة الأجور -->
                 <div class="bg-white p-5 rounded-2xl shadow-sm border-r-4 border-blue-600">
                     <div class="text-xs font-bold text-gray-500">كتلة الأجور التعاقدية الشهرية (دائم)</div>
                     <div class="text-2xl font-black text-blue-900 mt-1 font-mono" id="kpi_monthly_payroll">0.00</div>
                     <div class="text-[11px] text-gray-500 mt-2">جنيه مصري (أساسي + بدلات ثابتة)</div>
                 </div>
+
+                <!-- 3. السلف القائمة وتفصيلها (شهرية / مستديمة) -->
                 <div class="bg-white p-5 rounded-2xl shadow-sm border-r-4 border-amber-500">
                     <div class="text-xs font-bold text-gray-500">إجمالي أرصدة السلف القائمة</div>
                     <div class="text-2xl font-black text-amber-800 mt-1 font-mono" id="kpi_active_advances">0.00</div>
-                    <div class="text-[11px] text-gray-500 mt-2" id="kpi_advances_count">عدد السلف النشطة: 0</div>
+                    <div class="mt-2 pt-2 border-t border-amber-100 text-[11px] space-y-1">
+                        <div class="flex justify-between">
+                            <span class="text-gray-600 font-semibold">سلف شهرية:</span>
+                            <span id="kpi_adv_monthly" class="font-mono font-bold text-amber-900">0.00 (0)</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-600 font-semibold">سلف مستديمة (أقساط):</span>
+                            <span id="kpi_adv_installment" class="font-mono font-bold text-amber-900">0.00 (0)</span>
+                        </div>
+                    </div>
                 </div>
+
+                <!-- 4. الموظفون في إجازة اليوم -->
+                <div class="bg-white p-5 rounded-2xl shadow-sm border-r-4 border-emerald-500">
+                    <div class="text-xs font-bold text-gray-500">عدد الموظفين في إجازة اليوم</div>
+                    <div class="text-3xl font-black text-emerald-700 mt-1" id="kpi_on_leave_today">0</div>
+                    <div class="text-[11px] text-gray-500 mt-2" id="kpi_on_leave_date">تاريخ اليوم: -</div>
+                </div>
+
+                <!-- 5. الجزاءات والإنذارات هذا الشهر -->
+                <div class="bg-white p-5 rounded-2xl shadow-sm border-r-4 border-rose-600">
+                    <div class="text-xs font-bold text-gray-500">الجزاءات والإنذارات (الشهر الحالي)</div>
+                    <div class="text-3xl font-black text-rose-700 mt-1" id="kpi_penalties_month">0</div>
+                    <div class="text-[11px] text-gray-500 mt-2" id="kpi_penalties_breakdown">خصم أيام: 0 | ساعات: 0 | إنذار: 0</div>
+                </div>
+
+                <!-- 6. تنبيهات المسوغات -->
                 <div class="bg-white p-5 rounded-2xl shadow-sm border-r-4 border-red-500">
                     <div class="text-xs font-bold text-gray-500">تنبيهات مسوغات قاربت على الانتهاء</div>
                     <div class="text-3xl font-black text-red-700 mt-1" id="kpi_expiring_docs">0</div>
@@ -110,6 +142,19 @@
                 </div>
             </div>
 
+            <!-- تفاصيل الإجازات اليوم وأحدث الجزاءات -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-white p-5 rounded-2xl shadow-sm border">
+                    <h3 class="font-bold text-emerald-900 border-b pb-2 mb-3 text-sm">الموظفون في إجازة اليوم</h3>
+                    <div id="dashLeavesTodayList" class="space-y-2 text-xs max-h-60 overflow-y-auto"></div>
+                </div>
+                <div class="bg-white p-5 rounded-2xl shadow-sm border">
+                    <h3 class="font-bold text-rose-900 border-b pb-2 mb-3 text-sm">أحدث الجزاءات والإنذارات المسجلة هذا الشهر</h3>
+                    <div id="dashPenaltiesList" class="space-y-2 text-xs max-h-60 overflow-y-auto"></div>
+                </div>
+            </div>
+
+            <!-- توزيع الإدارات وتنبيهات المسوغات -->
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div class="bg-white p-5 rounded-2xl shadow-sm border">
                     <h3 class="font-bold text-teal-900 border-b pb-2 mb-3 text-sm">توزيع القوى العاملة والأجور حسب الإدارات الرئيسية</h3>
@@ -746,6 +791,10 @@
         /* ------------------ لوحة القيادة التنفيذية ------------------ */
         async function loadDashboard() {
             if (!allEmployees || allEmployees.length === 0) return;
+            const today = new Date();
+            const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+            const currentMonth = todayIso.slice(0, 7);
+
             const perms = allEmployees.filter(e => e.emp_type === 'PERMANENT');
             const temps = allEmployees.filter(e => e.emp_type !== 'PERMANENT');
 
@@ -759,12 +808,70 @@
             document.getElementById('kpi_emp_breakdown').innerText = `دائم: ${perms.length} | مؤقت/زائر: ${temps.length}`;
             document.getElementById('kpi_monthly_payroll').innerText = fmt(monthlyTotal);
 
-            const { data: advs } = await client.from('employee_advances').select('remaining_balance').eq('status', 'ACTIVE');
-            const advSum = (advs || []).reduce((acc, a) => acc + num(a.remaining_balance), 0);
-            document.getElementById('kpi_active_advances').innerText = fmt(advSum);
-            document.getElementById('kpi_advances_count').innerText = `عدد السلف النشطة: ${(advs || []).length}`;
+            // 1. تفصيل السلف: شهرية vs مستديمة
+            const { data: advs } = await client.from('employee_advances').select('advance_type, remaining_balance').eq('status', 'ACTIVE');
+            let advTotal = 0, advMonthlySum = 0, advMonthlyCnt = 0, advInstSum = 0, advInstCnt = 0;
+            (advs || []).forEach(a => {
+                const bal = num(a.remaining_balance);
+                advTotal += bal;
+                if (a.advance_type === 'MONTHLY') { advMonthlySum += bal; advMonthlyCnt++; }
+                else { advInstSum += bal; advInstCnt++; }
+            });
+            document.getElementById('kpi_active_advances').innerText = fmt(advTotal);
+            document.getElementById('kpi_adv_monthly').innerText = `${fmt(advMonthlySum)} (${advMonthlyCnt})`;
+            document.getElementById('kpi_adv_installment').innerText = `${fmt(advInstSum)} (${advInstCnt})`;
 
-            // توزيع حسب الإدارات الرئيسية
+            // 2. الموظفون في إجازة اليوم
+            document.getElementById('kpi_on_leave_date').innerText = `تاريخ اليوم: ${todayIso}`;
+            const { data: activeLeaves } = await client.from('leaves')
+                .select('*, employees(full_name, emp_code, department_id)')
+                .lte('start_date', todayIso)
+                .gte('end_date', todayIso);
+            const leavesToday = activeLeaves || [];
+            document.getElementById('kpi_on_leave_today').innerText = leavesToday.length;
+
+            const typeMap = { ANNUAL: 'اعتيادية', CASUAL: 'عارضة', SICK: 'مرضية', UNPAID: 'بدون مرتب' };
+            document.getElementById('dashLeavesTodayList').innerHTML = leavesToday.length === 0
+                ? '<div class="text-gray-500 bg-slate-50 p-4 rounded-lg text-center">لا يوجد موظفون في إجازة مسجلة اليوم</div>'
+                : leavesToday.map(l => `
+                    <div class="flex justify-between items-center p-2.5 rounded-lg border bg-emerald-50 border-emerald-200">
+                        <div>
+                            <div class="font-bold text-slate-900">${l.employees ? l.employees.full_name : '-'} <span class="text-emerald-800">(${typeMap[l.leave_type] || l.leave_type})</span></div>
+                            <div class="text-[11px] text-gray-500">${l.employees ? buildDeptPath(l.employees.department_id) : ''}</div>
+                        </div>
+                        <span class="font-mono font-bold text-[11px] bg-white border border-emerald-300 text-emerald-900 px-2 py-0.5 rounded">حتى ${l.end_date}</span>
+                    </div>`).join('');
+
+            // 3. الجزاءات والإنذارات للشهر الحالي
+            const { data: monthPens } = await client.from('penalties')
+                .select('*, employees(full_name, department_id)')
+                .eq('deducted_in_month', currentMonth)
+                .order('id', { ascending: false });
+            const pens = monthPens || [];
+            let pDaysCnt = 0, pHoursCnt = 0, pWarnCnt = 0;
+            pens.forEach(p => {
+                if (p.penalty_type === 'DAYS') pDaysCnt++;
+                else if (p.penalty_type === 'HOURS') pHoursCnt++;
+                else pWarnCnt++;
+            });
+            document.getElementById('kpi_penalties_month').innerText = pens.length;
+            document.getElementById('kpi_penalties_breakdown').innerText = `خصم أيام: ${pDaysCnt} | ساعات: ${pHoursCnt} | إنذار: ${pWarnCnt}`;
+
+            document.getElementById('dashPenaltiesList').innerHTML = pens.length === 0
+                ? '<div class="text-emerald-700 bg-emerald-50 p-4 rounded-lg text-center font-bold">✅ لا توجد جزاءات أو إنذارات مسجلة هذا الشهر</div>'
+                : pens.slice(0, 10).map(p => {
+                    const pVal = p.penalty_type === 'WARNING' ? 'إنذار كتابي' : (p.penalty_type === 'HOURS' ? `${p.delay_hours} ساعة` : `${p.penalty_days} يوم`);
+                    return `
+                        <div class="flex justify-between items-center p-2.5 rounded-lg border bg-rose-50 border-rose-200">
+                            <div>
+                                <div class="font-bold text-slate-900">${p.employees ? p.employees.full_name : '-'} <span class="text-rose-800">(${pVal})</span></div>
+                                <div class="text-[11px] text-gray-500">${p.violation_reason || '-'}</div>
+                            </div>
+                            <span class="font-mono text-[11px] text-rose-900 bg-white border border-rose-200 px-2 py-0.5 rounded">${p.violation_date}</span>
+                        </div>`;
+                }).join('');
+
+            // 4. توزيع القوى العاملة حسب الإدارات الرئيسية
             const rootMap = {};
             allEmployees.forEach(e => {
                 const rootId = getRootDeptId(e.department_id) || 'UNASSIGNED';
@@ -778,8 +885,7 @@
                 }
             });
 
-            const deptBox = document.getElementById('dashDeptSummary');
-            deptBox.innerHTML = Object.entries(rootMap).sort((a, b) => b[1].cost - a[1].cost).map(([name, info]) => {
+            document.getElementById('dashDeptSummary').innerHTML = Object.entries(rootMap).sort((a, b) => b[1].cost - a[1].cost).map(([name, info]) => {
                 const pct = monthlyTotal > 0 ? Math.min(100, Math.round((info.cost / monthlyTotal) * 100)) : 0;
                 return `
                     <div>
@@ -788,19 +894,16 @@
                             <span class="font-mono font-bold text-teal-800">${fmt(info.cost)} ج.م (${pct}%)</span>
                         </div>
                         <div class="w-full bg-slate-100 rounded-full h-2"><div class="bg-teal-600 h-2 rounded-full" style="width:${pct}%"></div></div>
-                    </div>
-                `;
+                    </div>`;
             }).join('') || '<div class="text-gray-400 text-center p-4">لا توجد بيانات إدارات</div>';
 
-            // تنبيهات صلاحية مسوغات التعيين
-            const today = new Date();
+            // 5. تنبيهات صلاحية مسوغات التعيين
             const in30 = new Date(today.getTime() + 30 * 86400000);
             const { data: docs } = await client.from('employee_documents').select('*, employees(full_name, emp_code, department_id)').not('expiry_date', 'is', null);
             const expiring = (docs || []).filter(d => new Date(d.expiry_date) <= in30).sort((a, b) => new Date(a.expiry_date) - new Date(b.expiry_date));
             document.getElementById('kpi_expiring_docs').innerText = expiring.length;
 
-            const expBox = document.getElementById('dashExpiringDocs');
-            expBox.innerHTML = expiring.length === 0
+            document.getElementById('dashExpiringDocs').innerHTML = expiring.length === 0
                 ? '<div class="text-emerald-700 bg-emerald-50 p-4 rounded-lg text-center font-bold">✅ جميع المسوغات والتراخيص ذات الصلاحية سارية تماماً</div>'
                 : expiring.map(d => {
                     const isExpired = new Date(d.expiry_date) < today;
@@ -811,8 +914,7 @@
                                 <div class="text-[11px] text-gray-500">${d.employees ? buildDeptPath(d.employees.department_id) : ''}</div>
                             </div>
                             <span class="font-mono font-bold px-2 py-0.5 rounded text-[11px] ${isExpired ? 'bg-red-600 text-white' : 'bg-amber-500 text-white'}">${isExpired ? 'منتهي: ' : ''}${d.expiry_date}</span>
-                        </div>
-                    `;
+                        </div>`;
                 }).join('');
         }
 
