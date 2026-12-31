@@ -1370,23 +1370,34 @@
             document.getElementById('pen_emp').innerHTML = allEmployees.map(e => `<option value="${e.id}">${e.full_name}</option>`).join('');
             const { data } = await client.from('penalties').select('*, employees(*)').order('id', { ascending: false });
             allPenaltiesList = data || [];
+            const { data: paidRows } = await client.from('monthly_payrolls').select('employee_id, payroll_month').eq('is_approved', true);
+            const paidSet = new Set((paidRows || []).map(r => `${r.employee_id}_${r.payroll_month}`));
+
             const tbody = document.getElementById('penTableBody');
             if (!allPenaltiesList.length) { tbody.innerHTML = `<tr><td colspan="8" class="text-center p-4 text-gray-500 text-xs">لا توجد جزاءات</td></tr>`; return; }
-            tbody.innerHTML = allPenaltiesList.map(p => `
+            tbody.innerHTML = allPenaltiesList.map(p => {
+                const isDeducted = p.penalty_type !== 'WARNING' && paidSet.has(`${p.employee_id}_${p.deducted_in_month}`);
+                const statusBadge = p.penalty_type === 'WARNING'
+                    ? `<span class="bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded font-bold text-[10px]">إنذار إداري</span>`
+                    : (isDeducted
+                        ? `<span class="bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded font-bold text-[10px]">تم الخصم ✅</span>`
+                        : `<span class="bg-red-100 text-red-800 px-1.5 py-0.5 rounded font-bold text-[10px]">معلق للخصم</span>`);
+                return `
                 <tr class="border-b hover:bg-slate-50 text-xs">
                     <td class="p-3 font-bold">${p.employees ? p.employees.full_name : '-'}</td>
                     <td class="p-3">${p.penalty_type === 'WARNING' ? 'إنذار' : (p.penalty_type === 'HOURS' ? 'تأخير ساعات' : 'خصم أيام')}</td>
                     <td class="p-3 font-mono">${p.violation_date}</td>
                     <td class="p-3">${p.violation_reason}</td>
                     <td class="p-3 font-bold text-red-600">${p.penalty_type === 'WARNING' ? '0' : (p.penalty_type === 'HOURS' ? p.delay_hours + ' س' : p.penalty_days + ' ي')}</td>
-                    <td class="p-3 font-mono">${p.deducted_in_month}</td>
+                    <td class="p-3 font-mono">${p.deducted_in_month}<br>${statusBadge}</td>
                     <td class="p-3">${p.investigation_ref || '-'}</td>
                     <td class="p-3 text-center flex justify-center gap-1">
                         <button onclick="printPenaltyNotice(${p.id})" class="bg-emerald-50 text-emerald-700 border border-emerald-400 px-2 py-1 rounded font-bold">طباعة</button>
                         <button onclick="startEditPenalty(${p.id})" class="bg-blue-50 text-blue-700 border border-blue-400 px-2 py-1 rounded font-bold">تعديل</button>
                         <button onclick="deletePenalty(${p.id})" class="bg-red-50 text-red-700 border border-red-400 px-2 py-1 rounded font-bold">حذف</button>
                     </td>
-                </tr>`).join('');
+                </tr>`;
+            }).join('');
         }
 
         function startEditPenalty(penId) {
@@ -1555,6 +1566,15 @@
             const basic = num(document.getElementById('card_basic').innerText);
             const insEmp = num(document.getElementById('card_ins_emp').innerText);
             const uhisEmp = num(document.getElementById('card_uhis_emp').innerText);
+            const advDed = num(document.getElementById('ded_advance').value);
+
+            // فحص هل تم اعتماد راتب هذا الموظف لنفس الشهر مسبقاً لمنع خصم السلفة مرتين
+            const { data: existingPay } = await client.from('monthly_payrolls')
+                .select('id, advances_deduction')
+                .eq('employee_id', empId)
+                .eq('payroll_month', month)
+                .maybeSingle();
+
             const payload = {
                 employee_id: empId, payroll_month: month, basic_salary: basic,
                 holiday_work_amount: num(document.getElementById('pay_holiday_days').value) * ((basic / 30) * 2),
@@ -1571,25 +1591,56 @@
                 meal_deduction: num(document.getElementById('ded_meals').value),
                 other_services_deduction: num(document.getElementById('ded_other').value),
                 fellowship_fund_deduction: num(document.getElementById('ded_fellowship').value),
-                advances_deduction: num(document.getElementById('ded_advance').value),
+                advances_deduction: advDed,
                 penalties_deduction: num(document.getElementById('card_penalties').innerText),
                 income_tax: num(document.getElementById('card_tax').innerText),
                 net_salary: num(document.getElementById('card_net').innerText), is_approved: true
             };
+
             const { error } = await client.from('monthly_payrolls').upsert([payload], { onConflict: 'employee_id,payroll_month' });
             if (error) return showToast('خطأ: ' + error.message, 'error');
-            showToast(`تم اعتماد راتب الشهر ${month}`);
+
+            // خصم السلفة من رصيد الموظف فقط إذا لم تكن مخصومة سابقاً في نفس الشهر
+            if (advDed > 0 && (!existingPay || num(existingPay.advances_deduction) === 0)) {
+                const { data: activeAdvs } = await client.from('employee_advances')
+                    .select('*')
+                    .eq('employee_id', empId)
+                    .eq('status', 'ACTIVE')
+                    .lte('start_month', month)
+                    .order('id', { ascending: true });
+
+                let remToDeduct = advDed;
+                for (const a of (activeAdvs || [])) {
+                    if (remToDeduct <= 0) break;
+                    const bal = num(a.remaining_balance);
+                    const toDeduct = Math.min(bal, remToDeduct);
+                    const newBal = Math.max(0, bal - toDeduct);
+                    remToDeduct -= toDeduct;
+                    await client.from('employee_advances')
+                        .update({ remaining_balance: newBal, status: newBal <= 0 ? 'COMPLETED' : 'ACTIVE' })
+                        .eq('id', a.id);
+                }
+            }
+
+            showToast(`تم اعتماد راتب الشهر ${month} وتحديث أرصدة السلف بنجاح`);
+            calculatePayrollPreview();
         }
 
         async function processAllSalariesFor28th() {
             const month = document.getElementById('pay_date_fixed').value.slice(0, 7);
             const perms = allEmployees.filter(e => e.emp_type === 'PERMANENT');
             if (!perms.length) return showToast('لا يوجد موظفون دائمون', 'error');
-            if (!confirm(`اعتماد رواتب جميع الدائمين (${perms.length} موظف) لشهر ${month}؟`)) return;
+            if (!confirm(`اعتماد رواتب جميع الدائمين (${perms.length} موظف) لشهر ${month} وتحديث أرصدة السلف؟`)) return;
             const btn = document.getElementById('btnProcessAll');
             btn.disabled = true; btn.innerText = 'جاري الاحتساب...';
             try {
                 for (const emp of perms) {
+                    const { data: existingPay } = await client.from('monthly_payrolls')
+                        .select('id, advances_deduction')
+                        .eq('employee_id', emp.id)
+                        .eq('payroll_month', month)
+                        .maybeSingle();
+
                     const basic = num(emp.basic_salary), dayRate = basic / 30;
                     const h = num(emp.fixed_housing_allowance), t = num(emp.fixed_transport_allowance),
                           s = num(emp.fixed_supervision_allowance), f = num(emp.fixed_food_allowance),
@@ -1601,7 +1652,8 @@
 
                     const { data: pens } = await client.from('penalties').select('*').eq('employee_id', emp.id).eq('deducted_in_month', month);
                     let penAmt = 0; (pens || []).forEach(p => { if (p.penalty_type === 'DAYS') penAmt += num(p.penalty_days) * dayRate; if (p.penalty_type === 'HOURS') penAmt += num(p.delay_hours) * (dayRate / 8); });
-                    const { data: advs } = await client.from('employee_advances').select('*').eq('employee_id', emp.id).eq('status', 'ACTIVE').lte('start_month', month);
+
+                    const { data: advs } = await client.from('employee_advances').select('*').eq('employee_id', emp.id).eq('status', 'ACTIVE').lte('start_month', month).order('id', { ascending: true });
                     let advDed = 0; (advs || []).forEach(a => { advDed += Math.min(num(a.monthly_installment), num(a.remaining_balance)); });
 
                     const taxableAnnual = Math.max(0, (basic + allow - insEmp - uhisEmp) * 12 - 20000);
@@ -1617,8 +1669,23 @@
                         advances_deduction: advDed, penalties_deduction: penAmt, income_tax: tax,
                         net_salary: Math.max(0, net), is_approved: true
                     }], { onConflict: 'employee_id,payroll_month' });
+
+                    // خصم السلفة من الرصيد في قاعدة البيانات وتحويل الحالة إلى COMPLETED عند السداد الكامل
+                    if (advDed > 0 && (!existingPay || num(existingPay.advances_deduction) === 0)) {
+                        let rem = advDed;
+                        for (const a of (advs || [])) {
+                            if (rem <= 0) break;
+                            const bal = num(a.remaining_balance);
+                            const ded = Math.min(bal, rem);
+                            const newBal = Math.max(0, bal - ded);
+                            rem -= ded;
+                            await client.from('employee_advances')
+                                .update({ remaining_balance: newBal, status: newBal <= 0 ? 'COMPLETED' : 'ACTIVE' })
+                                .eq('id', a.id);
+                        }
+                    }
                 }
-                showToast(`تم احتساب رواتب ${perms.length} موظف بنجاح`);
+                showToast(`تم احتساب رواتب ${perms.length} موظف وتحديث أرصدة السلف بنجاح`);
                 calculatePayrollPreview();
             } finally { btn.disabled = false; btn.innerText = '⚡ احتساب واعتماد رواتب كافة الدائمين ليوم 28'; }
         }
